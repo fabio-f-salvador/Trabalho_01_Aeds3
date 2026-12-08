@@ -8,13 +8,21 @@ def desenhar_caminho(caminho_imagem, caminho, largura_grade, largura_linha=None)
     if not caminho:
         return imagem
 
-    if largura_linha is None:
-        largura_linha = max(2, min(12, max(imagem.size) // 350))
-
     pontos = []
     for no in caminho:
         y, x = divmod(no, largura_grade)
         pontos.append((x, y))
+
+    if largura_linha is None and max(imagem.size) < 200:
+        for x, y in pontos[1:-1]:
+            imagem.putpixel((x, y), COR_CAMINHO)
+        imagem.putpixel(pontos[0], (220, 35, 35))
+        if len(pontos) > 1:
+            imagem.putpixel(pontos[-1], (0, 150, 60))
+        return imagem
+
+    if largura_linha is None:
+        largura_linha = max(2, min(12, max(imagem.size) // 350))
 
     desenho = ImageDraw.Draw(imagem)
     if len(pontos) > 1:
