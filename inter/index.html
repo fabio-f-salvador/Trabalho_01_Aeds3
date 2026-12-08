@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#12233b">
+  <title>Rota de manutenção | AEDS III</title>
+  <link rel="stylesheet" href="css/style.css?v=3">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#inicio" aria-label="Rota de manutenção, início">
+      <span class="brand-mark" aria-hidden="true">⌘</span>
+      <span><strong>Rota de manutenção</strong><small>Trabalho Prático I · AEDS III</small></span>
+    </a>
+    <span class="course-tag">Grafo de pixels <i></i> Busca em largura</span>
+  </header>
+
+  <main id="inicio" class="layout">
+    <aside class="sidebar">
+      <section class="card input-card">
+        <div class="section-heading"><span class="step-number">01</span><div><h1>Planta de entrada</h1><p>Escolha o bitmap do projeto</p></div></div>
+        <div id="dropZone" class="drop-zone" role="button" tabindex="0" aria-label="Selecionar ou arrastar um bitmap">
+          <span class="upload-symbol" aria-hidden="true">↑</span>
+          <strong>Solte o BMP aqui</strong>
+          <span>ou procure no computador</span>
+          <button id="chooseButton" class="button button-primary" type="button">Selecionar imagem</button>
+          <small>Formato aceito: BMP</small>
+          <input id="fileInput" type="file" accept=".bmp,image/bmp" hidden>
+        </div>
+        <div class="example-picker">
+          <label for="exampleChoice">Ou carregue um exemplo pronto</label>
+          <div class="example-controls">
+            <select id="exampleChoice">
+              <option value="">Escolha um exemplo</option>
+              <option value="toy.bmp">Mapa demonstrativo · 12 × 9</option>
+            </select>
+            <button id="loadExampleButton" class="button button-quiet" type="button">Carregar</button>
+          </div>
+        </div>
+        <p id="fileName" class="file-name">Nenhum arquivo selecionado</p>
+        <div class="button-row">
+          <button id="processButton" class="button button-primary grow" type="button" disabled>Encontrar rota</button>
+          <button id="resetButton" class="button button-quiet" type="button" disabled aria-label="Limpar imagem">Limpar</button>
+        </div>
+      </section>
+
+      <section class="card metrics-card">
+        <div class="section-heading"><span class="step-number">02</span><div><h2>Resumo da busca</h2><p>Resultado da BFS</p></div></div>
+        <dl class="metrics">
+          <div><dt>Dimensões</dt><dd id="dimensions">—</dd></div>
+          <div><dt>Vértices</dt><dd id="vertices">—</dd></div>
+          <div><dt>Arestas</dt><dd id="edges">—</dd></div>
+          <div><dt>Distância</dt><dd id="distance">—</dd></div>
+          <div><dt>Tempo</dt><dd id="elapsed">—</dd></div>
+        </dl>
+      </section>
+
+      <section class="card legend-card">
+        <h2>Legenda da planta</h2>
+        <ul class="legend-list">
+          <li><span class="swatch origin"></span>Equipamento</li>
+          <li><span class="swatch destination"></span>Manutenção</li>
+          <li><span class="swatch obstacle"></span>Obstáculo</li>
+          <li><span class="swatch free"></span>Área livre</li>
+          <li><span class="swatch route"></span>Rota calculada</li>
+          <li><span class="swatch current"></span>Posição simulada</li>
+        </ul>
+      </section>
+      <p class="sidebar-note">A rota é calculada localmente no navegador. A imagem selecionada não é enviada a nenhum serviço.</p>
+    </aside>
+
+    <section class="main-column">
+      <section class="card map-card">
+        <div class="map-heading">
+          <div class="section-heading"><span class="step-number">03</span><div><h2>Visualização do projeto</h2><p id="mapCaption">Carregue uma planta para começar</p></div></div>
+          <div class="zoom-tools" aria-label="Controles de zoom">
+            <button id="zoomOut" type="button" title="Diminuir zoom" aria-label="Diminuir zoom">−</button>
+            <span id="zoomLabel">100%</span>
+            <button id="zoomIn" type="button" title="Aumentar zoom" aria-label="Aumentar zoom">+</button>
+            <button id="zoomFit" type="button" title="Ajustar à área" aria-label="Ajustar à área">Ajustar</button>
+          </div>
+        </div>
+        <div id="mapViewport" class="map-viewport">
+          <div id="emptyState" class="empty-state"><span aria-hidden="true">▧</span><strong>Sua planta aparecerá aqui</strong><p>Carregue um bitmap BMP para visualizar o percurso.</p></div>
+          <canvas id="mapCanvas" hidden></canvas>
+        </div>
+        <div id="statusBar" class="status-bar" role="status" aria-live="polite"><span class="status-dot"></span><span id="statusText">Aguardando uma imagem.</span></div>
+      </section>
+
+      <section class="card simulation-card">
+        <div class="section-heading"><span class="step-number">04</span><div><h2>Simular deslocamento</h2><p>Acompanhe o equipamento ao longo da rota</p></div></div>
+        <div class="simulation-row">
+          <div class="playback-buttons">
+            <button id="playButton" class="button button-primary" type="button" disabled>▶ Iniciar</button>
+            <button id="pauseButton" class="button button-quiet" type="button" disabled>Ⅱ Pausar</button>
+            <button id="restartButton" class="button button-quiet" type="button" disabled>↺ Reiniciar</button>
+          </div>
+          <label class="speed-label" for="speedSelect">Velocidade
+            <select id="speedSelect" disabled><option value="0.5">0,5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="5">5×</option></select>
+          </label>
+        </div>
+        <input id="progress" class="progress" type="range" min="0" max="0" value="0" disabled aria-label="Progresso do deslocamento">
+        <div class="progress-caption"><span>Início</span><strong id="stepLabel">Passo 0 de 0</strong><span>Destino</span></div>
+      </section>
+
+      <section class="card result-card">
+        <div class="result-heading"><div class="section-heading"><span class="step-number">05</span><div><h2>Sequência de deslocamento</h2><p>Menor caminho em movimentos ortogonais</p></div></div>
+          <div class="download-buttons"><button id="downloadText" class="button button-outline" type="button" disabled>Baixar relatório</button><button id="downloadImage" class="button button-outline" type="button" disabled>Baixar planta</button></div>
+        </div>
+        <div id="routeOutput" class="route-output">As setas do caminho serão exibidas aqui após o processamento.</div>
+      </section>
+      <footer>CSI105 · Algoritmos e Estruturas de Dados III <span>Busca em largura · Menor caminho</span></footer>
+    </section>
+  </main>
+  <script src="js/interface.js?v=3" defer></script>
+</body>
+</html>
