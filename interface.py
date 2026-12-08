@@ -5,9 +5,9 @@ from tkinter import filedialog, messagebox, ttk
 
 from PIL import Image, ImageTk
 
-from bitmap import carregar_mapa
+from bitmap import LIVRE, carregar_mapa
 from grafo import GrafoDePixels, passos_do_caminho, comprimir_passos
-from visualizacao import desenhar_caminho
+from visualizacao import COR_ATUAL, desenhar_progresso_caminho, pintar_visitados
 
 
 class Aplicacao:
@@ -16,8 +16,18 @@ class Aplicacao:
         self.janela.title("T01 AEDS III | Rota de manutenção")
         self.janela.minsize(760, 560)
         self.caminho_arquivo = None
+        self.imagem_base = None
+        self._buffer_busca = None
+        self._visitados_pintados = 0
         self.imagem_resultado = None
         self.imagem_tk = None
+        self.caminho = None
+        self.visitados = None
+        self.celulas_mapa = None
+        self.largura_mapa = 0
+        self.passo_animacao = 0
+        self.animando = False
+        self._timer_animacao = None
         self.modo_ajuste = True
         self.zoom = 1.0
         self.pan_x = 0.0
@@ -48,6 +58,34 @@ class Aplicacao:
         self.zoom_label = ttk.Label(botoes, text="", foreground="#596579")
         self.zoom_label.pack(side="left", padx=(8, 0))
 
+        controles_animacao = ttk.Frame(topo)
+        controles_animacao.pack(anchor="w", pady=(8, 0))
+        self.botao_animar = ttk.Button(controles_animacao, text="▶ Animar", command=self.alternar_animacao, state="disabled")
+        self.botao_animar.pack(side="left")
+        self.botao_reiniciar = ttk.Button(controles_animacao, text="↺ Reiniciar", command=self.reiniciar_animacao, state="disabled")
+        self.botao_reiniciar.pack(side="left", padx=(4, 0))
+        self.botao_passo_ant = ttk.Button(controles_animacao, text="‹", width=3, command=lambda: self._mover_passo(-1), state="disabled")
+        self.botao_passo_ant.pack(side="left", padx=(8, 0))
+        self.botao_passo_prox = ttk.Button(controles_animacao, text="›", width=3, command=lambda: self._mover_passo(1), state="disabled")
+        self.botao_passo_prox.pack(side="left", padx=(2, 0))
+
+        ttk.Label(controles_animacao, text="Velocidade:").pack(side="left", padx=(14, 4))
+        self.velocidade_var = tk.DoubleVar(value=5.0)
+        self.escala_velocidade = ttk.Scale(
+            controles_animacao,
+            from_=1,
+            to=10,
+            orient="horizontal",
+            length=130,
+            variable=self.velocidade_var,
+            command=self._ao_mudar_velocidade,
+        )
+        self.escala_velocidade.pack(side="left")
+        self.velocidade_label = ttk.Label(controles_animacao, text="5×", width=4, foreground="#596579")
+        self.velocidade_label.pack(side="left", padx=(4, 0))
+        self.progresso_label = ttk.Label(controles_animacao, text="", foreground="#596579")
+        self.progresso_label.pack(side="left", padx=(10, 0))
+
         self.arquivo_label = ttk.Label(topo, text="Nenhuma imagem selecionada", foreground="#596579")
         self.arquivo_label.pack(anchor="w", pady=(9, 0))
 
@@ -77,42 +115,205 @@ class Aplicacao:
         if not arquivo:
             return
 
+        self._parar_animacao()
         self.status.config(text="Lendo imagem e procurando a rota...")
         self.janela.update_idletasks()
         try:
             mapa = carregar_mapa(arquivo)
             grafo = GrafoDePixels(mapa)
-            caminho = grafo.busca_em_largura()
-            imagem = desenhar_caminho(arquivo, caminho, mapa.largura)
+            caminho, visitados = grafo.busca_em_largura(registrar_visitados=True)
+            with Image.open(arquivo) as imagem_original:
+                imagem_base = imagem_original.convert("RGB")
         except (OSError, ValueError) as erro:
             messagebox.showerror("Não foi possível abrir a imagem", str(erro), parent=self.janela)
             self.status.config(text="Falha ao processar a imagem.")
             return
 
         self.caminho_arquivo = arquivo
-        self.imagem_resultado = imagem
+        self.imagem_base = imagem_base
+        self._buffer_busca = imagem_base.copy()
+        self._visitados_pintados = 0
+        self.caminho = caminho
+        self.visitados = visitados
+        self.celulas_mapa = mapa.celulas
+        self.largura_mapa = mapa.largura
+        self.passo_animacao = 0
         self.modo_ajuste = True
         self.pan_x = 0.0
         self.pan_y = 0.0
         self.arquivo_label.config(text=f"{Path(arquivo).name}  ·  {mapa.largura} × {mapa.altura} px")
         for botao in (self.botao_salvar, self.botao_zoom_menos, self.botao_zoom_mais, self.botao_ajustar):
             botao.config(state="normal")
-        self._atualizar_preview()
 
         if caminho is None:
             self.status.config(text="Não existe caminho até a área verde.", foreground="#b42318")
             self.resumo.config(text="A busca em largura visitou todos os pixels alcançáveis sem encontrar a manutenção.")
+        else:
+            passos = passos_do_caminho(caminho, mapa.largura)
+            self.status.config(text=f"Rota encontrada · {len(passos)} passos · {len(visitados):,} nós explorados · {grafo.quantidade_arestas():,} arestas", foreground="#16794a")
+            if not passos:
+                texto = "O equipamento já está na área de manutenção."
+            elif len(passos) <= 100:
+                texto = "Passos: " + " ".join(passos)
+            else:
+                texto = f"Resumo: {comprimir_passos(passos)}\nRota completa: {len(passos)} passos (a seta de cada pixel está representada em azul na imagem)."
+            self.resumo.config(text=texto)
+
+        pode_animar = self._total_frames() > 1
+        estado_anim = "normal" if pode_animar else "disabled"
+        for botao in (self.botao_animar, self.botao_reiniciar, self.botao_passo_ant, self.botao_passo_prox):
+            botao.config(state=estado_anim)
+
+        if pode_animar:
+            self.reiniciar_animacao(iniciar=True)
+        else:
+            self._renderizar_passo(0)
+
+    def _total_visitados(self):
+        return len(self.visitados) if self.visitados else 0
+
+    def _total_frames(self):
+        total_v = self._total_visitados()
+        total_c = len(self.caminho) if self.caminho else 0
+        return total_v + total_c
+
+    def _ao_mudar_velocidade(self, _valor=None):
+        vel = max(1, min(10, int(round(self.velocidade_var.get()))))
+        self.velocidade_label.config(text=f"{vel}×")
+
+    def _parametros_animacao(self):
+        vel = max(1, min(10, int(round(self.velocidade_var.get()))))
+        total_v = self._total_visitados()
+        if self.passo_animacao < total_v:
+            if total_v <= 150:
+                atraso = max(20, int(round(450 * (0.72 ** (vel - 1)))))
+                return 1, atraso
+            if vel <= 2:
+                return 1, (90, 35)[vel - 1]
+            salto = max(1, int((total_v / 220) * (1.8 ** (vel - 5))))
+            return salto, 25
+
+        total_c = max(1, len(self.caminho) - 1) if self.caminho else 1
+        if total_c <= 80:
+            atraso = max(25, int(round(580 * (0.72 ** (vel - 1)))))
+            return 1, atraso
+        if vel <= 3:
+            atraso = (160, 80, 35)[vel - 1]
+            return 1, atraso
+        salto = max(1, int((total_c / 300) * (2 ** (vel - 5))))
+        return salto, 25
+
+    def _atualizar_buffer_busca(self, quantidade):
+        if self.imagem_base is None or not self.visitados:
+            return
+        quantidade = max(0, min(quantidade, len(self.visitados)))
+        if quantidade < self._visitados_pintados or self._buffer_busca is None:
+            self._buffer_busca = self.imagem_base.copy()
+            self._visitados_pintados = 0
+        if quantidade > self._visitados_pintados:
+            pintar_visitados(
+                self._buffer_busca,
+                self.visitados,
+                self._visitados_pintados,
+                quantidade,
+                self.largura_mapa,
+                self.celulas_mapa,
+            )
+            self._visitados_pintados = quantidade
+
+    def _renderizar_passo(self, passo):
+        if self.imagem_base is None:
+            return
+        total_frames = self._total_frames()
+        if total_frames == 0:
+            self.imagem_resultado = self.imagem_base.copy()
+            self.progresso_label.config(text="")
+            self._atualizar_preview()
             return
 
-        passos = passos_do_caminho(caminho, mapa.largura)
-        self.status.config(text=f"Rota encontrada · {len(passos)} passos · {grafo.quantidade_arestas():,} arestas", foreground="#16794a")
-        if not passos:
-            texto = "O equipamento já está na área de manutenção."
-        elif len(passos) <= 100:
-            texto = "Passos: " + " ".join(passos)
+        ultimo = total_frames - 1
+        self.passo_animacao = max(0, min(passo, ultimo))
+        total_v = self._total_visitados()
+
+        if self.passo_animacao < total_v:
+            qtd_visitados = self.passo_animacao + 1
+            self._atualizar_buffer_busca(qtd_visitados)
+            frame = self._buffer_busca.copy()
+            if max(frame.size) < 200:
+                no_atual = self.visitados[self.passo_animacao]
+                if self.celulas_mapa is None or self.celulas_mapa[no_atual] == LIVRE:
+                    y, x = divmod(no_atual, self.largura_mapa)
+                    frame.putpixel((x, y), COR_ATUAL)
+            self.imagem_resultado = frame
+            self.progresso_label.config(text=f"Explorando BFS: {qtd_visitados:,} / {total_v:,} nós")
         else:
-            texto = f"Resumo: {comprimir_passos(passos)}\nRota completa: {len(passos)} passos (a seta de cada pixel está representada em azul na imagem)."
-        self.resumo.config(text=texto)
+            self._atualizar_buffer_busca(total_v)
+            passo_rota = self.passo_animacao - total_v
+            self.imagem_resultado = desenhar_progresso_caminho(
+                self._buffer_busca,
+                self.caminho,
+                self.largura_mapa,
+                passo_atual=passo_rota,
+            )
+            total_passos = max(0, len(self.caminho) - 1)
+            self.progresso_label.config(text=f"Percorrendo rota: {passo_rota} / {total_passos} passos")
+
+        self._atualizar_preview()
+
+    def _parar_animacao(self):
+        if self._timer_animacao is not None:
+            self.janela.after_cancel(self._timer_animacao)
+            self._timer_animacao = None
+        self.animando = False
+        self.botao_animar.config(text="▶ Animar")
+
+    def alternar_animacao(self):
+        if self._total_frames() <= 1:
+            return
+        if self.animando:
+            self._parar_animacao()
+            return
+        if self.passo_animacao >= self._total_frames() - 1:
+            self.passo_animacao = 0
+            self._renderizar_passo(0)
+        self.animando = True
+        self.botao_animar.config(text="⏸ Pausar")
+        self._agendar_proximo_passo()
+
+    def reiniciar_animacao(self, iniciar=False):
+        if self._total_frames() == 0:
+            return
+        self._parar_animacao()
+        self._renderizar_passo(0)
+        if iniciar and self._total_frames() > 1:
+            self.animando = True
+            self.botao_animar.config(text="⏸ Pausar")
+            self._agendar_proximo_passo()
+
+    def _mover_passo(self, delta):
+        if self._total_frames() == 0:
+            return
+        self._parar_animacao()
+        self._renderizar_passo(self.passo_animacao + delta)
+
+    def _agendar_proximo_passo(self):
+        if not self.animando or self._total_frames() == 0:
+            return
+        _, atraso = self._parametros_animacao()
+        self._timer_animacao = self.janela.after(atraso, self._executar_passo_animacao)
+
+    def _executar_passo_animacao(self):
+        self._timer_animacao = None
+        if not self.animando or self._total_frames() == 0:
+            return
+        salto, _ = self._parametros_animacao()
+        ultimo = self._total_frames() - 1
+        proximo = min(ultimo, self.passo_animacao + salto)
+        self._renderizar_passo(proximo)
+        if proximo >= ultimo:
+            self._parar_animacao()
+            return
+        self._agendar_proximo_passo()
 
     def ajustar_na_tela(self):
         if self.imagem_resultado is None:
@@ -239,7 +440,12 @@ class Aplicacao:
         if not destino:
             return
         try:
-            self.imagem_resultado.save(destino)
+            imagem_para_salvar = (
+                desenhar_progresso_caminho(self.imagem_base, self.caminho, self.largura_mapa)
+                if self.imagem_base is not None and self.caminho
+                else self.imagem_resultado
+            )
+            imagem_para_salvar.save(destino)
             self.status.config(text=f"Imagem salva em {destino}", foreground="#16794a")
         except OSError as erro:
             messagebox.showerror("Erro ao salvar", str(erro), parent=self.janela)
