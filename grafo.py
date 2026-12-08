@@ -34,11 +34,12 @@ class GrafoDePixels:
             total += sum(1 for _ in self.vizinhos(no))
         return total // 2
 
-    def busca_em_largura(self):
+    def busca_em_largura(self, registrar_visitados=False):
         quantidade = self.mapa.quantidade_nos
         nao_visitado = -2
         anterior = array("i", [nao_visitado]) * quantidade
         fila = array("I")
+        visitados = array("I") if registrar_visitados else None
 
         for origem in self.mapa.origens:
             anterior[origem] = -1
@@ -49,6 +50,8 @@ class GrafoDePixels:
         while inicio_fila < len(fila):
             atual = fila[inicio_fila]
             inicio_fila += 1
+            if registrar_visitados:
+                visitados.append(atual)
 
             if self.mapa.destinos[atual]:
                 destino_encontrado = atual
@@ -60,7 +63,7 @@ class GrafoDePixels:
                     fila.append(proximo)
 
         if destino_encontrado == -1:
-            return None
+            return (None, visitados) if registrar_visitados else None
 
         caminho = []
         atual = destino_encontrado
@@ -68,7 +71,7 @@ class GrafoDePixels:
             caminho.append(atual)
             atual = anterior[atual]
         caminho.reverse()
-        return caminho
+        return (caminho, visitados) if registrar_visitados else caminho
 
 
 def passos_do_caminho(caminho, largura):
