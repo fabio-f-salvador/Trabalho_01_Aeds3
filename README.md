@@ -1,56 +1,63 @@
-# Trabalho Prático I — AEDS III
+# Planejador de Rota — CSI105 AEDS III
 
-Solução em Python para localizar uma rota entre o equipamento (vermelho) e a área de manutenção (verde) em uma planta bitmap. O projeto atende às seções 1 a 4 do enunciado e inclui a interface gráfica da seção 5.
+Programa que transforma uma planta bitmap em uma grade de células e determina
+se o equipamento vermelho pode alcançar uma área verde de manutenção.
 
-## Estrutura
+## Requisitos
 
-| Arquivo/pasta | Responsabilidade |
-| --- | --- |
-| `main.py` | Entrada do programa e interação de terminal exigida no enunciado. |
-| `bitmap.py` | Leitura da imagem, classificação dos pixels e validação das marcações. |
-| `grafo.py` | Grafo de grade, vizinhança, contagem de arestas e busca em largura. |
-| `visualizacao.py` | Desenho da rota e dos marcadores sobre a imagem original. |
-| `interface.py` | Interface gráfica do tópico 5: seleção, exibição e salvamento. |
-| `inter/` | Interface web independente, com BFS, visualização, simulação e downloads. |
-| `dados/` | Os dois bitmaps fornecidos junto ao enunciado. |
-| `RELATORIO.md` | Descrição detalhada da modelagem, algoritmo e decisões de implementação. |
+- Python 3.8 ou superior
+- Pillow
 
-## Requisitos e execução
+```text
+python -m pip install -r requirements.txt
+```
 
-- Python 3.8 ou superior.
-- Pillow, instalado com `python -m pip install -r requirements.txt`.
-- Tkinter para abrir a interface gráfica (normalmente incluído no Python para Windows).
+## Execução principal
 
-No terminal, dentro desta pasta:
+No terminal, execute:
 
 ```text
 python main.py
 ```
 
-O programa solicita o caminho do bitmap, como pede o enunciado. Também é possível informar o caminho como argumento:
+Também é possível informar o arquivo diretamente:
 
 ```text
 python main.py dados/toy.bmp
 python main.py dados/0_floor.bmp
 ```
 
-Para abrir a interface gráfica (tópico 5):
+A saída informa as dimensões da planta, o número de vértices e conexões,
+confirma se existe uma rota e apresenta os movimentos mínimos.
+
+## Interface gráfica
 
 ```text
 python main.py --gui
 ```
 
-Na janela, escolha a imagem. A rota aparece em azul; o começo fica marcado em vermelho e a chegada em verde. **Salvar imagem com rota** exporta o resultado em PNG ou BMP. Para imagens grandes, a janela mostra um resumo dos trechos, sem ocultar o trajeto desenhado.
+Na janela, use **Escolher bitmap**, veja a planta processada e exporte o
+resultado com **Exportar planta**. Movimentos não ortogonais não são
+considerados; cada aresta possui peso unitário.
 
-## Interface web (`inter/`)
+## Interface web
 
-Abra `inter/index.html` no navegador para usar a versão web. Ela não depende de bibliotecas externas e processa o bitmap localmente com JavaScript. Além da rota, permite acompanhar uma simulação e baixar um relatório `.txt` ou a planta marcada em `.png`. Mais detalhes estão em `inter/README.md`.
+Abra `inter/index.html` em um navegador compatível. A página permite arrastar
+ou escolher um BMP, executar a busca no navegador e visualizar ou exportar o
+resultado.
 
-## Cores reconhecidas
+## Organização
 
-- Preto: parede/obstáculo; não pode ser atravessado.
-- Branco ou outras cores não reconhecidas: espaço livre.
-- Vermelho: posição inicial do equipamento.
-- Verde: região de manutenção; qualquer pixel verde pode encerrar a busca.
+| Arquivo | Função |
+| --- | --- |
+| `planta.py` | Abre o bitmap e classifica seus pixels |
+| `grade.py` | Monta a rede implícita e executa a BFS |
+| `caminho_visual.py` | Desenha rota, origem e destino |
+| `main.py` | Interação obrigatória por terminal |
+| `app.py` | Interface gráfica Tkinter |
+| `test_modelo.py` | Testes do caminho, da ausência de caminho e do mapa fornecido |
+| `dados/` | Bitmaps fornecidos ou usados no trabalho |
+| `inter/` | Versão independente no navegador |
 
-O leitor aceita imagens suportadas pelo Pillow, incluindo BMP. São aceitos vários pixels vermelhos (a BFS parte de todos) e vários pixels verdes. O bitmap `toy.bmp` e `0_floor.bmp` fornecidos têm um ponto vermelho e uma região de destino verde cada.
+Os arquivos `bitmap.py`, `grafo.py`, `interface.py` e `visualizacao.py`
+mantêm nomes de compatibilidade, mas delegam para a implementação nova.

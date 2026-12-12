@@ -1,4 +1,4 @@
-from PIL import Image, ImageDraw
+"""API de compatibilidade. O desenho principal está em caminho_visual.py."""
 
 from bitmap import LIVRE
 

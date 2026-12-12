@@ -1,72 +1,93 @@
 import argparse
 import sys
 
-from bitmap import carregar_mapa
-from grafo import GrafoDePixels, passos_do_caminho, comprimir_passos
+from grade import RedeDePlanta, converter_movimentos, resumir_movimentos
+from planta import ler_planta
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
 
 
-def imprimir_compativel(texto):
-    codificacao = sys.stdout.encoding or "utf-8"
+def mostrar_saida(texto):
     try:
-        texto.encode(codificacao)
+        print(texto)
     except UnicodeEncodeError:
-        substituicoes = str.maketrans({
+        texto = texto.translate(str.maketrans({
             "↑": "CIMA",
             "→": "DIREITA",
             "↓": "BAIXO",
             "←": "ESQUERDA",
-        })
-        texto = texto.translate(substituicoes)
-    print(texto)
+        }))
+        print(texto)
 
 
-def executar_terminal(caminho_arquivo=None):
-    if caminho_arquivo is None:
-        caminho_arquivo = input("Informe o arquivo bitmap: ").strip().strip('"')
-    if not caminho_arquivo:
-        print("Nenhum arquivo foi informado.")
-        return 2
+def processar_planta(caminho):
+    planta = ler_planta(caminho)
+    rede = RedeDePlanta(planta)
+    trajeto = rede.encontrar_trajeto()
 
-    print("Processando...")
-    try:
-        mapa = carregar_mapa(caminho_arquivo)
-        grafo = GrafoDePixels(mapa)
-        caminho = grafo.busca_em_largura()
-    except (OSError, ValueError) as erro:
-        print(f"Não foi possível processar a imagem: {erro}")
-        return 2
+    mostrar_saida(
+        f"Planta analisada: {planta.largura} × {planta.altura} "
+        f"({planta.quantidade_celulas:,} vértices)"
+    )
+    mostrar_saida(f"Conexões da grade: {rede.numero_conexoes():,}")
 
-    print(f"Imagem: {mapa.largura} × {mapa.altura} pixels")
-    print(f"Grafo: {mapa.quantidade_nos:,} nós; {grafo.quantidade_arestas():,} arestas")
-
-    if caminho is None:
-        print("Não é possível deslocar o equipamento até a área de manutenção.")
+    if trajeto is None:
+        mostrar_saida(
+            "Não é possível deslocar o equipamento até a área de manutenção."
+        )
         return 1
 
-    passos = passos_do_caminho(caminho, mapa.largura)
-    print("É possível deslocar o equipamento:")
-    if passos:
-        imprimir_compativel(" ".join(passos))
-        print(f"\nTotal: {len(passos)} passos")
-        if len(passos) > 40:
-            imprimir_compativel(f"Resumo: {comprimir_passos(passos)}")
-    else:
-        print("O equipamento já está na área de manutenção (0 passos).")
+    movimentos = converter_movimentos(trajeto)
+    if not movimentos:
+        mostrar_saida(
+            "O equipamento já está na área de manutenção: 0 movimentos."
+        )
+        return 0
+
+    mostrar_saida("É possível deslocar o equipamento:")
+    mostrar_saida(" ".join(movimentos))
+    mostrar_saida(f"Distância mínima: {len(movimentos)} movimentos")
+    if len(movimentos) > 50:
+        mostrar_saida(f"Resumo: {resumir_movimentos(movimentos)}")
     return 0
 
 
-def main():
-    parser = argparse.ArgumentParser(description="Encontra um trajeto no bitmap usando grafo e BFS.")
-    parser.add_argument("arquivo", nargs="?", help="bitmap BMP, PNG ou outro formato suportado pelo Pillow")
-    parser.add_argument("--gui", action="store_true", help="abrir a interface gráfica (tópico 5)")
+def principal():
+    parser = argparse.ArgumentParser(
+        description="Localiza o menor trajeto em uma planta bitmap."
+    )
+    parser.add_argument(
+        "bitmap",
+        nargs="?",
+        help="arquivo BMP, PNG ou outro formato suportado pelo Pillow",
+    )
+    parser.add_argument(
+        "--gui",
+        action="store_true",
+        help="abre o visualizador gráfico",
+    )
     argumentos = parser.parse_args()
 
     if argumentos.gui:
-        from interface import abrir_interface
-        abrir_interface()
+        from app import iniciar_aplicativo
+        iniciar_aplicativo()
         return 0
-    return executar_terminal(argumentos.arquivo)
+
+    caminho = argumentos.bitmap
+    if not caminho:
+        caminho = input("Informe o arquivo bitmap: ").strip().strip('"')
+    if not caminho:
+        mostrar_saida("Nenhum arquivo bitmap foi informado.")
+        return 2
+
+    mostrar_saida("Processando...")
+    try:
+        return processar_planta(caminho)
+    except (OSError, ValueError) as erro:
+        mostrar_saida(f"Não foi possível processar o bitmap: {erro}")
+        return 2
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(principal())

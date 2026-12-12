@@ -1,37 +1,64 @@
-# Relatório técnico — Trabalho Prático I
+# Relatório técnico
 
-## 1. Objetivo
+## Entrada e validação
 
-Determinar se um equipamento indicado por pixels vermelhos pode alcançar uma região de manutenção indicada por pixels verdes em uma projeção bitmap. Quando existe acesso, o programa apresenta uma sequência de movimentos mínimos entre pixels. Quando não existe, informa que o deslocamento não é possível.
+A planta é carregada com Pillow e convertida para RGB. Cada coordenada é
+classificada como preta, vermelha, verde ou livre. A classificação usa limites
+de intensidade para tolerar pequenas variações produzidas por programas de
+imagem.
 
-## 2. Leitura da planta
+A leitura exige pelo menos uma origem vermelha e uma célula de manutenção
+verde. Caso o arquivo não exista, esteja corrompido ou não tenha um dos
+marcadores, o programa informa o problema.
 
-O arquivo é aberto com Pillow e convertido para RGB. Cada pixel recebe uma classificação: preto para obstáculo, vermelho para o equipamento, verde para manutenção e qualquer outra cor para espaço livre. A classificação por intervalos evita depender de uma única cor exata. O leitor valida dimensões e exige ao menos um pixel vermelho e um verde.
+## Representação da rede
 
-## 3. Modelagem em grafo
+Cada pixel transitável corresponde a uma célula da matriz `linha, coluna`.
+Uma célula preta não participa da busca. Os vizinhos são consultados apenas nas
+direções norte, leste, sul e oeste. Assim, não há arestas diagonais e todas
+possuem custo 1.
 
-Cada pixel da imagem representa um vértice. Para a imagem de largura `L`, o pixel da linha `r` e coluna `c` recebe o identificador `r × L + c`; a operação inversa é `divmod(id, L)`. Isso preserva as coordenadas sem armazenar uma tupla para cada pixel.
+A rede não mantém uma lista explícita de arestas em memória. Ela é uma grade
+implícita: a função `adjacentes` calcula os vizinhos válidos a partir de cada
+célula. Isso torna a implementação independente da construção de um grafo
+cheio de objetos.
 
-Há uma aresta de peso 1 entre dois vértices ortogonalmente vizinhos quando o destino não é uma parede preta. São considerados cima, direita, baixo e esquerda. Não há movimento diagonal. A vizinhança é calculada quando solicitada, em vez de materializar listas de adjacência: a conectividade é a mesma do grafo de grade, com menos memória em plantas grandes.
+## Busca em largura
 
-## 4. Busca em largura
+Todas as células vermelhas são colocadas inicialmente em uma fila. Um
+dicionário guarda o ponto anterior de cada célula descoberta. Quando a busca
+retira uma célula verde da fila, reconstrói a rota através dos predecessores.
 
-A BFS inicia pelos pixels vermelhos, marcando-os como visitados e colocando-os em uma fila FIFO. Em cada iteração, retira o primeiro vértice da fila; se ele for verde, a busca termina. Caso contrário, registra como predecessor cada vizinho transitável ainda não visitado e o adiciona ao fim da fila. Se a fila acabar sem alcançar o verde, não existe rota.
+O uso de fila garante que a primeira manutenção encontrada seja alcançada
+pela menor quantidade de movimentos. Se a fila se esgota sem encontrar verde,
+não existe trajeto.
 
-O vetor de predecessores permite reconstruir o caminho do destino até uma das origens e inverter essa sequência. Cada diferença de coordenadas consecutivas vira uma seta: `↑`, `→`, `↓` ou `←`. Como todos os pesos são 1, o primeiro destino encontrado está à menor quantidade possível de movimentos da origem.
+## Transformação da rota
 
-## 5. Interface gráfica (ponto extra)
+Cada par consecutivo do trajeto é convertido em uma seta:
 
-A janela Tkinter permite selecionar uma imagem pelo explorador de arquivos, processá-la e ver a planta com o caminho azul sobreposto. Os pontos inicial e final recebem marcadores próprios. A interface informa a quantidade de passos ou a ausência de rota e permite salvar o resultado em PNG ou BMP. Para rotas extensas, apresenta um resumo de trechos consecutivos, mantendo o percurso visível na planta.
+- acima: `↑`
+- direita: `→`
+- abaixo: `↓`
+- esquerda: `←`
 
-## 6. Custo computacional
+Rotas maiores que cinquenta movimentos também são mostradas em blocos
+compressos para facilitar a leitura.
 
-Se `V` é o número de pixels e `E` o número de conexões transitáveis, a BFS custa `O(V + E)` no pior caso; numa grade, `E` é no máximo aproximadamente `2V`, portanto o custo é linear no número de pixels. A memória de busca também é `O(V)`. O vetor de predecessores e a fila usam arrays compactos de inteiros para reduzir a memória em imagens grandes.
+## Interface gráfica
 
-## 7. Como reproduzir
+A interface Tkinter usa seleção de arquivo, painel visual dividido e área de
+resultado. Ela desenha o trajeto sobre uma cópia da imagem original e permite
+exportar o resultado em PNG ou BMP.
 
-Instale a dependência indicada em `requirements.txt` e execute `python main.py dados/toy.bmp` para a planta pequena ou `python main.py dados/0_floor.bmp` para a planta maior. Use `python main.py --gui` para demonstrar a seção de ponto extra. Os dois arquivos da pasta `dados/` são cópias dos bitmaps fornecidos para este trabalho.
+## Testes e complexidade
 
-## 8. Organização do código
+Os testes cobrem o bitmap `toy.bmp`, um caminho linear sintetizado e um mapa
+bloqueado. Na grade, a busca visita no máximo cada célula uma vez e calcula
+seus vizinhos em tempo constante.
 
-As responsabilidades foram separadas em leitura (`bitmap.py`), grafo e busca (`grafo.py`), desenho (`visualizacao.py`), interação textual (`main.py`) e janela (`interface.py`). Essa divisão facilita explicar cada etapa e alterar a forma de exibição sem modificar a BFS.
+Em uma planta com `V` células e `E` conexões:
+
+- busca em largura: `O(V + E)`
+- memória da fila e dos predecessores: `O(V)`
+- caso de grade: `E` é limitado por aproximadamente `2V`

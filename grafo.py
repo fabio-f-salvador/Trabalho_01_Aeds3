@@ -1,5 +1,4 @@
-from array import array
-from bitmap import Mapa, PAREDE
+"""API de compatibilidade. A implementação principal está em grade.py."""
 
 
 class GrafoDePixels:
