@@ -360,6 +360,9 @@ function downloadText() {
   const report = [
     "TRABALHO PRÁTICO I · AEDS III",
     "Busca em largura em uma planta bitmap",
+    "Autores:",
+    "Fábio Salvador Profeta de Andrade",
+    "Leandro Barbosa Pessoa Alvez",
     "",
     `Arquivo: ${file.name}`,
     `Dimensões: ${result.grid.width} × ${result.grid.height}`,
