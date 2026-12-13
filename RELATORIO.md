@@ -1,5 +1,10 @@
 # Relatório técnico
 
+## Autores
+
+- Fábio Salvador Profeta de Andrade
+- Leandro Barbosa Pessoa Alvez
+
 ## Entrada e validação
 
 A planta é carregada com Pillow e convertida para RGB. Cada coordenada é

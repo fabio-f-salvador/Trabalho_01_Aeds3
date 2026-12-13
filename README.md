@@ -1,5 +1,10 @@
 # Planejador de Rota — CSI105 AEDS III
 
+## Autores
+
+- Fábio Salvador Profeta de Andrade. 25.2.8054
+- Leandro Barbosa Pessoa Alvez.
+
 Programa que transforma uma planta bitmap em uma grade de células e determina
 se o equipamento vermelho pode alcançar uma área verde de manutenção.
 

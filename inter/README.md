@@ -1,5 +1,10 @@
 # Interface web — pasta `inter`
 
+## Autores
+
+- Fábio Salvador Profeta de Andrade
+- Leandro Barbosa Pessoa Alvez
+
 Interface de navegador para o Trabalho Prático I. Seleciona ou recebe por arraste uma planta BMP, carrega o exemplo pronto `toy.bmp`, executa BFS na grade de pixels, desenha o menor caminho, apresenta métricas, permite simular o deslocamento e baixar a rota como relatório `.txt` ou imagem `.png`.
 
 ## Abrir
