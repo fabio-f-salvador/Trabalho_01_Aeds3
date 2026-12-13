@@ -70,7 +70,7 @@ button:disabled { cursor: not-allowed; opacity: .46; }
 .legend-list { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 7px; margin: 0; padding: 0; list-style: none; }
 .legend-list li { display: flex; align-items: center; gap: 7px; color: #c0b9ca; font-size: 9px; white-space: nowrap; }
 .swatch { width: 11px; height: 11px; flex: none; border: 1px solid #1a2b401a; border-radius: 3px; }
-.swatch.origin { background: #f04444; }.swatch.destination { background: #24cc70; }.swatch.obstacle { background: #101216; }.swatch.free { background: #fff; }.swatch.route { background: #2768e8; }.swatch.current { background: #f49a37; }
+.swatch.origin { background: #f04444; }.swatch.destination { background: #24cc70; }.swatch.obstacle { background: #101216; }.swatch.free { background: #fff; }.swatch.route { background: #2768e8; }.swatch.explored { background: #8cc8ff; }.swatch.current { background: #f49a37; }
 .sidebar-note { padding: 2px 3px; margin: -3px 0 0; color: #9991a5; font-size: 9px; line-height: 1.6; }
 .main-column .card { padding: 20px; }
 .map-heading, .result-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
@@ -95,7 +95,9 @@ button:disabled { cursor: not-allowed; opacity: .46; }
 .simulation-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .speed-label { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 9px; }
 .speed-label select { height: 32px; padding: 0 9px; color: #e0d9e8; border: 1px solid var(--line); border-radius: 7px; background: #211e28; font-size: 10px; }
-.progress { width: 100%; height: 4px; margin: 18px 0 7px; accent-color: var(--blue); }
+.toggle-label { display: inline-flex; align-items: center; gap: 8px; margin-top: 12px; color: #c8bfd4; font-size: 10px; cursor: pointer; user-select: none; }
+.toggle-label input { width: 14px; height: 14px; margin: 0; accent-color: var(--blue); cursor: pointer; }
+.progress { width: 100%; height: 4px; margin: 14px 0 7px; accent-color: var(--blue); }
 .progress-caption { display: flex; justify-content: space-between; color: #91899d; font-size: 9px; }
 .progress-caption strong { color: #c8bfd4; font-weight: 600; }
 .result-heading { align-items: center; margin-bottom: 15px; }

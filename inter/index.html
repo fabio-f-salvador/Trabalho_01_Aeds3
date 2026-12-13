@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#12233b">
   <title>Rota de manutenção | AEDS III</title>
-  <link rel="stylesheet" href="css/style.css?v=3">
+  <link rel="stylesheet" href="css/style.css?v=4">
 </head>
 <body>
   <header class="topbar">
@@ -64,6 +64,7 @@
           <li><span class="swatch obstacle"></span>Obstáculo</li>
           <li><span class="swatch free"></span>Área livre</li>
           <li><span class="swatch route"></span>Rota calculada</li>
+          <li><span class="swatch explored"></span>Nós explorados</li>
           <li><span class="swatch current"></span>Posição simulada</li>
         </ul>
       </section>
@@ -97,9 +98,13 @@
             <button id="restartButton" class="button button-quiet" type="button" disabled>↺ Reiniciar</button>
           </div>
           <label class="speed-label" for="speedSelect">Velocidade
-            <select id="speedSelect" disabled><option value="0.5">0,5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="5">5×</option></select>
+            <select id="speedSelect" disabled><option value="0.5">0,5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="5">5×</option><option value="10">10×</option></select>
           </label>
         </div>
+        <label class="toggle-label" for="showExploration">
+          <input id="showExploration" type="checkbox" checked>
+          <span>Mostrar cálculo completo (exploração da BFS)</span>
+        </label>
         <input id="progress" class="progress" type="range" min="0" max="0" value="0" disabled aria-label="Progresso do deslocamento">
         <div class="progress-caption"><span>Início</span><strong id="stepLabel">Passo 0 de 0</strong><span>Destino</span></div>
       </section>
@@ -113,6 +118,6 @@
       <footer>CSI105 · Algoritmos e Estruturas de Dados III <span>Fábio Salvador Profeta de Andrade · Leandro Barbosa Pessoa Alvez</span></footer>
     </section>
   </main>
-  <script src="js/interface.js?v=3" defer></script>
+  <script src="js/interface.js?v=4" defer></script>
 </body>
 </html>

@@ -5,6 +5,8 @@ const fileInput = $("fileInput");
 const dropZone = $("dropZone");
 const canvas = $("mapCanvas");
 const context = canvas.getContext("2d", { willReadFrequently: true });
+const explorationCanvas = document.createElement("canvas");
+const explorationCtx = explorationCanvas.getContext("2d");
 
 const state = {
   file: null,
@@ -13,6 +15,7 @@ const state = {
   result: null,
   zoom: 1,
   currentStep: 0,
+  explorationPainted: 0,
   timer: null,
   playing: false,
 };
@@ -131,6 +134,8 @@ function findShortestRoute(grid) {
   const parent = new Int32Array(count);
   parent.fill(-2); // -2 = ainda não visitado; -1 = início
   const queue = new Int32Array(count);
+  const visited = new Int32Array(count);
+  let visitedCount = 0;
   let tail = 0;
   let head = 0;
   for (const origin of origins) {
@@ -141,6 +146,7 @@ function findShortestRoute(grid) {
   let target = -1;
   while (head < tail) {
     const current = queue[head++];
+    visited[visitedCount++] = current;
     if (destinations[current]) { target = current; break; }
     const row = Math.floor(current / width);
     const column = current - row * width;
@@ -164,11 +170,12 @@ function findShortestRoute(grid) {
     }
   }
 
-  if (target === -1) return { path: null, edges: countEdges(grid) };
+  const visitedNodes = visited.subarray(0, visitedCount);
+  if (target === -1) return { path: null, visited: visitedNodes, edges: countEdges(grid) };
   const path = [];
   for (let node = target; node !== -1; node = parent[node]) path.push(node);
   path.reverse();
-  return { path, edges: countEdges(grid) };
+  return { path, visited: visitedNodes, edges: countEdges(grid) };
 }
 
 function countEdges(grid) {
@@ -208,14 +215,68 @@ function summarize(steps) {
   return groups.join("   ");
 }
 
-function drawRoute(path, currentIndex = -1) {
+function isExplorationEnabled() {
+  return Boolean($("showExploration")?.checked);
+}
+
+function getTotalFrames() {
+  if (!state.result) return 0;
+  const visitedLen = isExplorationEnabled() ? (state.result.visited?.length || 0) : 0;
+  const pathLen = state.result.path?.length || 0;
+  return visitedLen + pathLen;
+}
+
+function resetExplorationBuffer() {
+  if (!state.image) return;
+  explorationCanvas.width = canvas.width;
+  explorationCanvas.height = canvas.height;
+  explorationCtx.clearRect(0, 0, canvas.width, canvas.height);
+  explorationCtx.drawImage(state.image, 0, 0);
+  state.explorationPainted = 0;
+}
+
+function updateExplorationBuffer(targetCount) {
+  if (!state.image || !state.result?.visited) return;
+  const { visited, grid } = state.result;
+  const clamped = Math.max(0, Math.min(targetCount, visited.length));
+  if (
+    explorationCanvas.width !== canvas.width ||
+    explorationCanvas.height !== canvas.height ||
+    clamped < state.explorationPainted
+  ) {
+    resetExplorationBuffer();
+  }
+  if (clamped > state.explorationPainted) {
+    explorationCtx.fillStyle = "#8cc8ff";
+    const width = grid.width;
+    const cells = grid.cells;
+    for (let i = state.explorationPainted; i < clamped; i++) {
+      const node = visited[i];
+      if (cells[node] !== 0) continue;
+      explorationCtx.fillRect(node % width, Math.floor(node / width), 1, 1);
+    }
+    state.explorationPainted = clamped;
+  }
+}
+
+function drawRoute(path, currentIndex = -1, exploredCount = 0, partialPath = false) {
   if (!state.image) return;
   context.clearRect(0, 0, canvas.width, canvas.height);
-  context.drawImage(state.image, 0, 0);
+  if (exploredCount > 0 && state.result?.visited) {
+    updateExplorationBuffer(exploredCount);
+    context.drawImage(explorationCanvas, 0, 0);
+  } else {
+    context.drawImage(state.image, 0, 0);
+  }
   if (!path?.length) return;
 
+  const limit = partialPath && currentIndex >= 0
+    ? Math.min(currentIndex + 1, path.length)
+    : path.length;
+
   context.fillStyle = "#2768e8";
-  for (let i = 1; i < path.length - 1; i++) {
+  for (let i = 1; i < limit; i++) {
+    if (i === path.length - 1) continue;
     const node = path[i];
     context.fillRect(node % canvas.width, Math.floor(node / canvas.width), 1, 1);
   }
@@ -238,7 +299,7 @@ function showRoute(steps) {
 
 function enableSimulation(enabled) {
   $("playButton").disabled = !enabled;
-  $("pauseButton").disabled = !enabled;
+  $("pauseButton").disabled = true;
   $("restartButton").disabled = !enabled;
   $("progress").disabled = !enabled;
   $("speedSelect").disabled = !enabled;
@@ -248,35 +309,127 @@ function pauseSimulation() {
   clearTimeout(state.timer);
   state.timer = null;
   state.playing = false;
-  $("playButton").disabled = !state.result?.path;
+  $("playButton").disabled = getTotalFrames() <= 1;
   $("pauseButton").disabled = true;
 }
 
+function renderFinalOverview() {
+  if (!state.result) return;
+  const explored = isExplorationEnabled() ? (state.result.visited?.length || 0) : 0;
+  drawRoute(state.result.path, -1, explored, false);
+}
+
 function renderStep() {
-  if (!state.result?.path) return;
-  drawRoute(state.result.path, state.currentStep);
+  if (!state.result) return;
+  const totalFrames = getTotalFrames();
+  if (totalFrames === 0) {
+    drawRoute(null, -1, 0, false);
+    $("progress").value = 0;
+    $("stepLabel").textContent = "Passo 0 de 0";
+    return;
+  }
+
+  state.currentStep = Math.max(0, Math.min(state.currentStep, totalFrames - 1));
   $("progress").value = state.currentStep;
-  $("stepLabel").textContent = `Passo ${state.currentStep} de ${state.result.path.length - 1}`;
+
+  if (isExplorationEnabled()) {
+    const visited = state.result.visited;
+    const visitedLen = visited.length;
+    if (state.currentStep < visitedLen) {
+      const shown = state.currentStep + 1;
+      drawRoute(null, -1, shown, false);
+      if (Math.max(canvas.width, canvas.height) < 200) {
+        const node = visited[state.currentStep];
+        if (state.result.grid.cells[node] === 0) {
+          context.fillStyle = "#f49a37";
+          context.fillRect(node % canvas.width, Math.floor(node / canvas.width), 1, 1);
+        }
+      }
+      $("stepLabel").textContent = `Explorando BFS: ${shown.toLocaleString("pt-BR")} de ${visitedLen.toLocaleString("pt-BR")} nós`;
+      return;
+    }
+
+    const routeStep = state.currentStep - visitedLen;
+    drawRoute(state.result.path, routeStep, visitedLen, true);
+    const totalSteps = Math.max(0, state.result.path.length - 1);
+    $("stepLabel").textContent = `Rota: passo ${routeStep.toLocaleString("pt-BR")} de ${totalSteps.toLocaleString("pt-BR")}`;
+    return;
+  }
+
+  drawRoute(state.result.path, state.currentStep, 0, false);
+  const totalSteps = Math.max(0, state.result.path.length - 1);
+  $("stepLabel").textContent = `Passo ${state.currentStep.toLocaleString("pt-BR")} de ${totalSteps.toLocaleString("pt-BR")}`;
+}
+
+function getSimulationStepConfig() {
+  const speed = Number($("speedSelect").value) || 1;
+  if (isExplorationEnabled() && state.currentStep < state.result.visited.length) {
+    const visitedLen = state.result.visited.length;
+    if (visitedLen <= 150) {
+      return { jump: 1, delay: Math.max(16, 95 / speed) };
+    }
+    const jump = Math.max(1, Math.round((visitedLen / 220) * speed));
+    return { jump, delay: 25 };
+  }
+
+  const pathLen = state.result.path?.length || 0;
+  if (pathLen <= 120) {
+    return { jump: 1, delay: Math.max(16, 110 / speed) };
+  }
+  const jump = Math.max(1, Math.round((pathLen / 240) * speed));
+  return { jump, delay: 25 };
 }
 
 function advanceSimulation() {
-  if (!state.playing || !state.result?.path) return;
-  if (state.currentStep >= state.result.path.length - 1) {
+  const totalFrames = getTotalFrames();
+  if (!state.playing || totalFrames === 0) return;
+  if (state.currentStep >= totalFrames - 1) {
     pauseSimulation();
-    setStatus("Simulação concluída: o destino foi alcançado.", "success");
+    if (state.result.path) {
+      setStatus("Simulação concluída: o destino foi alcançado.", "success");
+    } else {
+      setStatus("Exploração concluída: todos os nós alcançáveis foram visitados sem encontrar destino.", "error");
+    }
     return;
   }
-  const speed = Number($("speedSelect").value) || 1;
+  const { jump, delay } = getSimulationStepConfig();
+  const visitedLen = isExplorationEnabled() ? (state.result.visited?.length || 0) : 0;
   state.timer = setTimeout(() => {
-    state.currentStep++;
+    if (visitedLen > 0 && state.currentStep < visitedLen - 1) {
+      state.currentStep = Math.min(visitedLen - 1, state.currentStep + jump);
+    } else if (visitedLen > 0 && state.currentStep === visitedLen - 1 && visitedLen < totalFrames) {
+      state.currentStep = visitedLen;
+    } else {
+      state.currentStep = Math.min(totalFrames - 1, state.currentStep + jump);
+    }
     renderStep();
     advanceSimulation();
-  }, 110 / speed);
+  }, delay);
+}
+
+function syncSimulationMode() {
+  if (!state.result) return;
+  pauseSimulation();
+  const totalFrames = getTotalFrames();
+  state.currentStep = 0;
+  $("progress").max = Math.max(0, totalFrames - 1);
+  $("progress").value = 0;
+  enableSimulation(totalFrames > 1);
+  renderFinalOverview();
+  if (isExplorationEnabled()) {
+    const visitedLen = state.result.visited.length;
+    $("stepLabel").textContent = `Pronto: ${visitedLen.toLocaleString("pt-BR")} nós na BFS${state.result.path ? ` + ${Math.max(0, state.result.path.length - 1)} passos` : ""}`;
+  } else if (state.result.path) {
+    $("stepLabel").textContent = `Passo 0 de ${Math.max(0, state.result.path.length - 1)}`;
+  } else {
+    $("stepLabel").textContent = "Sem caminho";
+  }
 }
 
 function clearResult() {
   pauseSimulation();
   state.result = null;
+  state.explorationPainted = 0;
   $("edges").textContent = "—";
   $("distance").textContent = "—";
   $("elapsed").textContent = "—";
@@ -303,23 +456,21 @@ function processImage() {
       const steps = directions(found.path, grid.width);
       state.result = { ...found, steps, grid, elapsed };
       state.currentStep = 0;
+      resetExplorationBuffer();
 
       $("edges").textContent = found.edges.toLocaleString("pt-BR");
       $("elapsed").textContent = `${elapsed.toFixed(1).replace(".", ",")} ms`;
       $("downloadText").disabled = false;
       $("downloadImage").disabled = false;
       showRoute(steps);
-      drawRoute(found.path);
+      syncSimulationMode();
 
       if (found.path) {
         $("distance").textContent = `${steps.length.toLocaleString("pt-BR")} passos`;
-        $("progress").max = Math.max(0, found.path.length - 1);
-        $("stepLabel").textContent = `Passo 0 de ${found.path.length - 1}`;
-        enableSimulation(found.path.length > 1);
-        setStatus(`Rota encontrada com ${steps.length.toLocaleString("pt-BR")} movimentos mínimos.`, "success");
+        setStatus(`Rota encontrada com ${steps.length.toLocaleString("pt-BR")} movimentos mínimos (${found.visited.length.toLocaleString("pt-BR")} nós explorados).`, "success");
       } else {
         $("distance").textContent = "Sem caminho";
-        setStatus("A manutenção não é alcançável a partir do equipamento.", "error");
+        setStatus(`A manutenção não é alcançável (${found.visited.length.toLocaleString("pt-BR")} nós explorados).`, "error");
       }
     } catch (error) {
       setStatus(error instanceof Error ? error.message : "Falha ao processar a planta.", "error");
@@ -412,17 +563,24 @@ $("zoomIn").addEventListener("click", () => { if (state.image) { state.zoom = Ma
 $("zoomOut").addEventListener("click", () => { if (state.image) { state.zoom = Math.max(0.1, state.zoom / 1.25); updateZoom(); } });
 $("zoomFit").addEventListener("click", fitImage);
 $("playButton").addEventListener("click", () => {
-  if (!state.result?.path || state.playing) return;
-  if (state.currentStep >= state.result.path.length - 1) state.currentStep = 0;
+  const totalFrames = getTotalFrames();
+  if (totalFrames <= 1 || state.playing) return;
+  if (state.currentStep >= totalFrames - 1) state.currentStep = 0;
   state.playing = true;
   $("playButton").disabled = true;
   $("pauseButton").disabled = false;
   renderStep();
-  setStatus("Simulando o deslocamento do equipamento…", "processing");
+  setStatus(
+    isExplorationEnabled()
+      ? "Simulando a exploração da BFS e o deslocamento…"
+      : "Simulando o deslocamento do equipamento…",
+    "processing",
+  );
   advanceSimulation();
 });
 $("pauseButton").addEventListener("click", () => { pauseSimulation(); setStatus("Simulação pausada."); });
 $("restartButton").addEventListener("click", () => { pauseSimulation(); state.currentStep = 0; renderStep(); setStatus("Simulação reiniciada.", "success"); });
+$("showExploration").addEventListener("change", () => { syncSimulationMode(); });
 $("progress").addEventListener("input", () => { pauseSimulation(); state.currentStep = Number($("progress").value); renderStep(); });
 $("speedSelect").addEventListener("change", () => { if (state.playing) { clearTimeout(state.timer); advanceSimulation(); } });
 $("downloadText").addEventListener("click", downloadText);
