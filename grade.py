@@ -38,20 +38,24 @@ class RedeDePlanta:
                     total += sum(1 for _ in self.adjacentes(ponto))
         return total // 2
 
-    def encontrar_trajeto(self):
+    def encontrar_trajeto(self, registrar_visitados=False):
         fila = deque(self.planta.partidas)
         anterior = {ponto: None for ponto in self.planta.partidas}
+        visitados = [] if registrar_visitados else None
 
         while fila:
             atual = fila.popleft()
+            if registrar_visitados:
+                visitados.append(atual)
             if atual in self.planta.manutencoes:
-                return reconstruir(atual, anterior)
+                trajeto = reconstruir(atual, anterior)
+                return (trajeto, visitados) if registrar_visitados else trajeto
 
             for vizinho in self.adjacentes(atual):
                 if vizinho not in anterior:
                     anterior[vizinho] = atual
                     fila.append(vizinho)
-        return None
+        return (None, visitados) if registrar_visitados else None
 
 
 def reconstruir(destino, anterior):
